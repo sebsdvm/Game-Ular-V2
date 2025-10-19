@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Snake - Permainan Ular</title>
+    <!-- Memuat Tailwind CSS untuk utilitas responsif dasar -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Menggunakan font retro/sederhana yang bagus untuk tema neon */
+        @import url('https://fonts.googleapis.com/css2?family=VT323&display=swap');
+
+        /* --- Global Styling for Mobile Focus --- */
+        body {
+            background-color: #000;
+            color: #fff;
+            font-family: 'VT323', monospace;
+            /* Layout Mobile: Menggunakan Flexbox untuk centering dan mengambil tinggi penuh viewport */
+            display: flex;
+            justify-content: center;
+            align-items: flex-start; /* Mulai dari atas agar skor terlihat */
+            min-height: 100vh;
+            margin: 0;
+            padding: 10px; /* Padding minimal untuk estetika */
+            overflow-y: auto; /* Memastikan tidak ada scroll horizontal */
+        }
+
+        .game-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%; /* Ambil lebar penuh */
+            max-width: 600px; /* Batasan maksimum agar tidak terlalu lebar di desktop */
+            padding: 10px 0;
+        }
+
+        /* Styling Canvas dengan Neon Border */
+        #gameCanvas {
+            box-shadow: 0 0 10px #39ff14, 0 0 20px #39ff14, 0 0 30px #39ff14; /* Efek Glow Neon Hijau */
+            border: 2px solid #39ff14;
+            background-color: #000;
+            display: block;
+            touch-action: none; /* Penting: Mencegah gulir pada sentuhan saat bermain */
+        }
+
+        /* Styling untuk Skor */
+        .score-board {
+            align-self: flex-start;
+            margin-bottom: 15px;
+            font-size: clamp(1.5rem, 5vw, 2.2rem); /* Ukuran font adaptif */
+            color: #fff;
+            text-shadow: 0 0 5px rgba(255, 255, 255, 0.5);
+        }
+        
+        /* Styling untuk Overlay Game Over */
+        .game-over-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            font-size: clamp(2rem, 8vw, 3rem);
+            color: #39ff14;
+            text-shadow: 0 0 8px #39ff14;
+            user-select: none;
+        }
+
+        /* Styling Tombol Restart */
+        .restart-button {
+            margin-top: 20px;
+            padding: 15px 30px; /* Padding lebih besar untuk touch target */
+            font-size: 1.8rem;
+            background: #000;
+            color: #39ff14;
+            border: 2px solid #39ff14;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 0 5px #39ff14;
+        }
+
+        .restart-button:hover {
+            background: #39ff14;
+            color: #000;
+            box-shadow: 0 0 15px #39ff14, 0 0 30px #39ff14;
+        }
+        
+        /* Overlay Instruksi Awal */
+        .initial-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0, 0, 0, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            color: #39ff14;
+            font-size: 1.5rem;
+            text-shadow: 0 0 5px #39ff14;
+            user-select: none;
+        }
+
+        /* --- Kontrol Mobile/Touch (Lebih Besar) --- */
+        .controls-mobile {
+            display: grid;
+            grid-template-areas:
+                ". up ."
+                "left . right"
+                ". down .";
+            gap: 15px; /* Jarak antar tombol yang lebih besar */
+            margin-top: 20px;
+            width: 90%; /* Ambil lebar hampir penuh */
+            max-width: 300px; /* Batasan agar tidak terlalu besar */
+        }
+
+        .control-button {
+            background: rgba(57, 255, 20, 0.15);
+            color: #39ff14;
+            border: 2px solid #39ff14;
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 70px; /* Ukuran sentuh yang ideal */
+            width: 70px;
+            font-size: 1.5rem;
+            cursor: pointer;
+            user-select: none;
+            transition: all 0.1s;
+            box-shadow: 0 0 8px rgba(57, 255, 20, 0.7);
+        }
+
+        .control-button:active {
+            background: #39ff14;
+            color: #000;
+            box-shadow: 0 0 15px #39ff14;
+        }
+        
+        /* Penempatan Grid */
+        #up { grid-area: up; }
+        #down { grid-area: down; }
+        #left { grid-area: left; }
+        #right { grid-area: right; }
+
+        /* Sembunyikan kontrol mobile di layar lebar */
+        @media (min-width: 1024px) {
+            .controls-mobile {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="game-container">
+        <div class="score-board" id="scoreBoard">
+            Score: 0<br>
+            Best: 0
+        </div>
+        <div class="relative w-full flex justify-center">
+            <canvas id="gameCanvas" width="500" height="500"></canvas>
+            
+            <!-- Overlay Instruksi Awal BARU -->
+            <div id="initialOverlay" class="initial-overlay">
+                <p>Tekan Tombol Arah / WASD atau Sentuh Kontrol di Bawah untuk Memulai!</p>
+            </div>
+            
+            <div id="gameOverOverlay" class="game-over-overlay hidden">
+                <div>
+                    <p>ANDA MATI</p>
+                    <p class="text-lg">Skor Akhir: <span id="finalScore">0</span></p>
+                </div>
+                <button id="restartButton" class="restart-button">RESTART</button>
+            </div>
+        </div>
+
+        <!-- Kontrol Mobile / Touch -->
+        <div class="controls-mobile">
+            <div id="up" class="control-button">
+                <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-up"><path d="m18 15-6-6-6 6"/></svg>
+            </div>
+            <div id="down" class="control-button">
+                <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-down"><path d="m6 9 6 6 6-6"/></svg>
+            </div>
+            <div id="left" class="control-button">
+                <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-left"><path d="m15 18-6-6 6-6"/></svg>
+            </div>
+            <div id="right" class="control-button">
+                <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="lucide lucide-arrow-right"><path d="m9 18 6-6-6-6"/></svg>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Import Firebase modules
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global Variables for Firebase Setup
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId;
+        let bestScore = 0;
+        let isAuthReady = false;
+
+        // Game Constants
+        const CANVAS = document.getElementById('gameCanvas');
+        const CTX = CANVAS.getContext('2d');
+        const TILE_COUNT = 20;
+        let GRID_SIZE = CANVAS.width / TILE_COUNT;
+        const GAME_SPEED = 120; // Waktu update (ms) - Kecepatan stabil
+
+        // Game State
+        let snake = [];
+        let food = {};
+        let direction = { x: 1, y: 0 };
+        let nextDirection = { x: 1, y: 0 };
+        let score = 0;
+        let isGameOver = false;
+        let isGameRunning = false; // Status BARU untuk mengontrol kapan game loop dimulai
+        let gameLoopId = null;
+
+        // DOM Elements
+        const scoreBoard = document.getElementById('scoreBoard');
+        const gameOverOverlay = document.getElementById('gameOverOverlay');
+        const initialOverlay = document.getElementById('initialOverlay'); // Elemen BARU
+        const finalScoreDisplay = document.getElementById('finalScore');
+        const restartButton = document.getElementById('restartButton');
+        const controlsMobile = document.querySelector('.controls-mobile');
+
+        // --- Firebase/Firestore Initialization and Score Handling ---
+
+        async function initFirebase() {
+            if (!firebaseConfig) {
+                console.error("Firebase config not found. Best score will not be saved.");
+                isAuthReady = true;
+                return;
+            }
+
+            try {
+                const app = initializeApp(firebaseConfig);
+                auth = getAuth(app);
+                db = getFirestore(app);
+
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                userId = auth.currentUser?.uid || crypto.randomUUID();
+                console.log("Firebase initialized. User ID:", userId);
+                isAuthReady = true;
+                loadBestScore();
+            } catch (error) {
+                console.error("Error initializing Firebase:", error);
+                isAuthReady = true;
+            }
+        }
+
+        function getBestScoreDocRef(uid) {
+            return doc(db, 'artifacts', appId, 'users', uid, 'snake_best_score', 'data');
+        }
+
+        function loadBestScore() {
+            if (!isAuthReady || !db || !userId) return;
+
+            onSnapshot(getBestScoreDocRef(userId), (docSnap) => {
+                if (docSnap.exists()) {
+                    bestScore = docSnap.data().value || 0;
+                    updateScoreDisplay();
+                } else {
+                    bestScore = 0;
+                }
+            }, (error) => {
+                console.error("Error loading best score:", error);
+                bestScore = 0;
+                updateScoreDisplay();
+            });
+        }
+
+        function saveBestScore() {
+            if (!isAuthReady || !db || !userId || score <= bestScore) return;
+            
+            bestScore = score;
+            updateScoreDisplay();
+
+            setDoc(getBestScoreDocRef(userId), {
+                value: bestScore,
+                lastUpdated: new Date().toISOString()
+            }).catch(error => {
+                console.error("Error saving best score:", error);
+            });
+        }
+
+        // --- Game Logic Functions ---
+        
+        // Fungsi baru untuk memulai loop game
+        function startGameLoop() {
+            if (!isGameRunning) {
+                isGameRunning = true;
+                initialOverlay.classList.add('hidden'); // Sembunyikan overlay instruksi
+                gameLoopId = setInterval(gameLoop, GAME_SPEED);
+            }
+        }
+
+        function initGame() {
+            // Reset posisi awal ular
+            const startX = Math.floor(TILE_COUNT / 2);
+            const startY = Math.floor(TILE_COUNT / 2);
+
+            snake = [
+                { x: startX, y: startY },
+                { x: startX - 1, y: startY },
+                { x: startX - 2, y: startY }
+            ];
+            
+            // Atur arah awal default, tapi game belum berjalan
+            direction = { x: 1, y: 0 }; 
+            nextDirection = { x: 1, y: 0 };
+            score = 0;
+            isGameOver = false;
+            isGameRunning = false;
+            
+            // Hentikan loop yang mungkin sedang berjalan
+            if (gameLoopId) clearInterval(gameLoopId);
+
+            placeFood();
+            updateScoreDisplay();
+            draw(); // Gambar state awal
+            
+            gameOverOverlay.classList.add('hidden');
+            initialOverlay.classList.remove('hidden'); // Tampilkan overlay instruksi
+        }
+
+        function updateScoreDisplay() {
+            scoreBoard.innerHTML = `Score: ${score}<br>Best: ${bestScore}`;
+        }
+
+        function placeFood() {
+            let newFood;
+            do {
+                newFood = {
+                    x: Math.floor(Math.random() * TILE_COUNT),
+                    y: Math.floor(Math.random() * TILE_COUNT)
+                };
+            } while (snake.some(segment => segment.x === newFood.x && segment.y === newFood.y));
+            
+            food = newFood;
+        }
+
+        function gameLoop() {
+            if (isGameOver || !isGameRunning) {
+                clearInterval(gameLoopId);
+                return;
+            }
+
+            direction = nextDirection;
+            
+            let head = snake[0];
+            let newHead = { x: head.x + direction.x, y: head.y + direction.y };
+
+            // Mekanisme Tembus Tembok (Wrap-around)
+            if (newHead.x < 0) newHead.x = TILE_COUNT - 1;
+            if (newHead.x >= TILE_COUNT) newHead.x = 0;
+            if (newHead.y < 0) newHead.y = TILE_COUNT - 1;
+            if (newHead.y >= TILE_COUNT) newHead.y = 0;
+
+            // Cek Tabrakan Diri Sendiri
+            if (snake.some((segment, index) => index > 0 && segment.x === newHead.x && segment.y === newHead.y)) {
+                gameOver();
+                return;
+            }
+
+            snake.unshift(newHead);
+
+            // Cek makan apel/food
+            if (newHead.x === food.x && newHead.y === food.y) {
+                score++;
+                placeFood();
+                updateScoreDisplay();
+            } else {
+                snake.pop();
+            }
+
+            draw();
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            isGameRunning = false;
+            clearInterval(gameLoopId);
+            
+            if (score > bestScore) {
+                saveBestScore();
+            }
+
+            finalScoreDisplay.textContent = score;
+            gameOverOverlay.classList.remove('hidden');
+        }
+
+        function draw() {
+            // 1. Bersihkan Canvas (Latar Belakang Hitam Pekat)
+            CTX.fillStyle = '#000';
+            CTX.fillRect(0, 0, CANVAS.width, CANVAS.height);
+
+            // 2. Gambar Grid Samar
+            const gridColor = 'rgba(50, 60, 50, 0.2)';
+            CTX.strokeStyle = gridColor;
+            CTX.lineWidth = 1;
+
+            for (let i = 0; i < TILE_COUNT; i++) {
+                CTX.beginPath();
+                CTX.moveTo(i * GRID_SIZE, 0);
+                CTX.lineTo(i * GRID_SIZE, CANVAS.height);
+                CTX.stroke();
+
+                CTX.beginPath();
+                CTX.moveTo(0, i * GRID_SIZE);
+                CTX.lineTo(CANVAS.width, i * GRID_SIZE);
+                CTX.stroke();
+            }
+
+            // 3. Gambar Makanan (Apel Merah dengan Glow Ringan)
+            const foodColor = '#ff0000';
+            const foodGlowColor = 'rgba(255, 0, 0, 0.7)';
+            
+            CTX.fillStyle = foodColor;
+            CTX.shadowColor = foodGlowColor;
+            CTX.shadowBlur = 10;
+            
+            const centerX = food.x * GRID_SIZE + GRID_SIZE / 2;
+            const centerY = food.y * GRID_SIZE + GRID_SIZE / 2;
+            const radius = GRID_SIZE / 3;
+
+            CTX.beginPath();
+            CTX.arc(centerX, centerY, radius, 0, 2 * Math.PI);
+            CTX.fill();
+
+            // Reset shadow
+            CTX.shadowBlur = 0;
+            CTX.shadowColor = 'transparent';
+
+            // 4. Gambar Ular (Neon Hijau Terang dengan Efek Glow)
+            const snakeColor = '#39ff14';
+            const snakeGlowColor = 'rgba(57, 255, 20, 0.8)';
+            
+            CTX.fillStyle = snakeColor;
+            CTX.shadowColor = snakeGlowColor;
+            CTX.shadowBlur = 15;
+
+            snake.forEach(segment => {
+                CTX.fillRect(
+                    segment.x * GRID_SIZE + 1,
+                    segment.y * GRID_SIZE + 1,
+                    GRID_SIZE - 2,
+                    GRID_SIZE - 2
+                );
+            });
+
+            // Reset shadow
+            CTX.shadowBlur = 0;
+            CTX.shadowColor = 'transparent';
+        }
+
+        // --- Responsiveness and Controls ---
+
+        function resizeCanvas() {
+            const container = document.querySelector('.game-container');
+            const containerWidth = container.offsetWidth;
+            const isMobile = window.innerWidth < 1024;
+            
+            // Perkiraan Tinggi Total yang dibutuhkan oleh elemen non-canvas
+            const controlsHeight = isMobile ? controlsMobile.offsetHeight + 40 : 0; 
+            const nonCanvasHeight = scoreBoard.offsetHeight + controlsHeight + 40; 
+
+            // Tentukan ukuran Canvas berdasarkan ruang yang tersedia
+            const maxCanvasSize = Math.min(containerWidth, window.innerHeight - nonCanvasHeight);
+
+            // Pastikan ukuran Canvas merupakan kelipatan dari TILE_COUNT
+            let size = Math.floor(maxCanvasSize / TILE_COUNT) * TILE_COUNT;
+            
+            // Batas maksimum untuk desktop
+            if (!isMobile) {
+                size = Math.min(size, 500);
+            }
+            
+            CANVAS.width = size;
+            CANVAS.height = size;
+            GRID_SIZE = size / TILE_COUNT;
+            
+            if (isGameRunning || isGameOver) {
+                draw();
+            } else {
+                draw(); // Gambar posisi awal saat ready
+            }
+        }
+
+        function handleKeyInput(e) {
+            // Jika sudah game over, abaikan
+            if (isGameOver) return;
+
+            let newDir = { x: direction.x, y: direction.y };
+            let directionChanged = false;
+
+            switch (e.key) {
+                case 'ArrowUp':
+                case 'w':
+                case 'W':
+                    if (direction.y === 0) { newDir = { x: 0, y: -1 }; directionChanged = true; }
+                    break;
+                case 'ArrowDown':
+                case 's':
+                case 'S':
+                    if (direction.y === 0) { newDir = { x: 0, y: 1 }; directionChanged = true; }
+                    break;
+                case 'ArrowLeft':
+                case 'a':
+                case 'A':
+                    if (direction.x === 0) { newDir = { x: -1, y: 0 }; directionChanged = true; }
+                    break;
+                case 'ArrowRight':
+                case 'd':
+                case 'D':
+                    if (direction.x === 0) { newDir = { x: 1, y: 0 }; directionChanged = true; }
+                    break;
+                default:
+                    return;
+            }
+            
+            if (directionChanged) {
+                nextDirection = newDir;
+                // JIKA GAME BELUM BERJALAN, MULAI LOOP DI SINI
+                if (!isGameRunning) {
+                    startGameLoop();
+                }
+            }
+        }
+
+        function setupTouchControls() {
+            const controlButtons = document.querySelectorAll('.control-button');
+            controlButtons.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    if (isGameOver) return;
+                    
+                    let newDir = { x: direction.x, y: direction.y };
+                    let directionChanged = false;
+                    const id = btn.id;
+
+                    switch (id) {
+                        case 'up':
+                            if (direction.y === 0) { newDir = { x: 0, y: -1 }; directionChanged = true; }
+                            break;
+                        case 'down':
+                            if (direction.y === 0) { newDir = { x: 0, y: 1 }; directionChanged = true; }
+                            break;
+                        case 'left':
+                            if (direction.x === 0) { newDir = { x: -1, y: 0 }; directionChanged = true; }
+                            break;
+                        case 'right':
+                            if (direction.x === 0) { newDir = { x: 1, y: 0 }; directionChanged = true; }
+                            break;
+                    }
+                    
+                    if (directionChanged) {
+                        nextDirection = newDir;
+                        // JIKA GAME BELUM BERJALAN, MULAI LOOP DI SINI
+                        if (!isGameRunning) {
+                            startGameLoop();
+                        }
+                    }
+                });
+            });
+        }
+
+        // --- Initialization ---
+
+        window.onload = function() {
+            window.addEventListener('resize', resizeCanvas);
+            
+            resizeCanvas();
+
+            document.addEventListener('keydown', handleKeyInput);
+            restartButton.addEventListener('click', initGame);
+
+            setupTouchControls();
+            
+            initFirebase().then(() => {
+                // Setelah Firebase siap, inisialisasi game ke status "Ready"
+                initGame();
+            });
+        };
+    </script>
+</body>
+</html>
+
